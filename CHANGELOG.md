@@ -5,6 +5,11 @@ All notable changes to Maya Workflow Kit (earlier versions were called Allset fo
 
 ## [Unreleased]
 
+### Fixed
+- **Grid behind meshes in Wireframe views** (TWI): in a Wireframe view (the front, top and side views, and the
+  perspective view) the grid now shows through meshes, as in Maya, and stays behind their wires; before, a mesh's
+  undrawn faces hid it.
+
 ## [0.27.2] — 2026-12-03
 
 **Pivots, snap keys, edge selection and the In-View Editor, from your reports:** D / Insert pivot editing snaps to

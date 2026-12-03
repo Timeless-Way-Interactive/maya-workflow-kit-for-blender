@@ -28,6 +28,7 @@ import time
 
 import bpy
 
+from . import maya_grid_wire
 # the depth pass of Grid Behind Surfaces (re-exported: tests and handlers read them here)
 from .maya_grid_depth import (_DEPTH_HANDLERS, _clear_depth, _depth_batches, _depth_on_depsgraph,  # noqa: F401
                               _depth_on_frame, _draw_mesh_depth, depth_pass_on, opaque_material)
@@ -277,20 +278,29 @@ def _draw():
         chunk = spacing * 2 ** max(0, math.ceil(math.log2(max(half / 2.0 / spacing, 1e-9))))   # few distinct keys
         span = (view_span(loc[ix] / unit, half, chunk), view_span(loc[iy] / unit, half, chunk))
     shader, batches = _batch_set(plane, unit, opts, span)
-    if depth_pass_on():
-        _draw_mesh_depth(context)
-    gpu.state.depth_test_set('LESS_EQUAL')
+
+    def draw_lines(lines, alpha=1.0):
+        shader.bind()
+        shader.uniform_float("viewportSize", (region.width, region.height))
+        shader.uniform_bool("lineSmooth", False)
+        for kind, (width, rgb) in lines.items():
+            if kind not in batches:
+                continue
+            shader.uniform_float("color", (*rgb, alpha))
+            shader.uniform_float("lineWidth", width)
+            batches[kind].draw(shader)
+
     gpu.state.depth_mask_set(False)
-    gpu.state.blend_set('ALPHA')
-    shader.bind()
-    shader.uniform_float("viewportSize", (region.width, region.height))
-    shader.uniform_bool("lineSmooth", False)
-    for kind, (width, rgb) in styles(opts).items():
-        if kind not in batches:
-            continue
-        shader.uniform_float("color", (*rgb, 1.0))
-        shader.uniform_float("lineWidth", width)
-        batches[kind].draw(shader)
+    if space.shading.type == 'WIREFRAME':
+        # the faces fill the depth but draw nothing: the grid shows through them, the wires stay on top
+        maya_grid_wire.draw_behind_wires(context, styles(opts), draw_lines)
+    else:
+        if depth_pass_on():
+            _draw_mesh_depth(context)
+        gpu.state.depth_test_set('LESS_EQUAL')
+        gpu.state.depth_mask_set(False)
+        gpu.state.blend_set('ALPHA')
+        draw_lines(styles(opts))
     gpu.state.blend_set('NONE')
     gpu.state.depth_test_set('NONE')
     _times.append(time.perf_counter() - t0)
@@ -338,6 +348,7 @@ def unregister():
         while fn in handlers:
             handlers.remove(fn)
     _clear_depth()
+    maya_grid_wire.free()
     _batches.clear()
     _times.clear()
     for cls in reversed(classes):
